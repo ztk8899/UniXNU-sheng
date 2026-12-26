@@ -73,6 +73,9 @@ jobs:
           path: device
           submodules: recursive
 
+      - name: patch ShengUfs for the unixnu root partition
+        run: git -C device/drivers/ShengUfs apply "${{ github.workspace }}/device/patches/drivers/ShengUfs-native-ufs-partition.patch"
+
       - name: resolve refs and build paths
         id: refs
         env:
