@@ -181,6 +181,9 @@ jobs:
           ref: ${{ steps.refs.outputs.unixnu_ref }}
           path: UniXNU
           submodules: recursive
+
+      - name: patch UniXNU payload menu options
+        run: git -C UniXNU apply "${{ github.workspace }}/device/patches/unixnu/payload-menu.patch"
       - uses: actions/checkout@v4
         with:
           repository: UniXNU/NativeMetal
