@@ -61,7 +61,13 @@ jobs:
           command: |
             set -euo pipefail
             export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:$PATH"
-            brew install dtc llvm lld cmake mtools ninja bison pkgconf unifdef zstd openssl@3 glslang blacktop/tap/ipsw
+            brew install dtc llvm lld cmake mtools ninja bison pkgconf unifdef zstd openssl@3 glslang
+            # blacktop/tap cannot be trusted by brew here; fetch the ipsw CLI from GitHub releases instead.
+            mkdir -p "$HOME/bin"
+            curl -fsSL -o /tmp/ipsw.tar.gz https://github.com/blacktop/ipsw/releases/download/v3.1.763/ipsw_3.1.763_macOS_arm64.tar.gz
+            tar -xzf /tmp/ipsw.tar.gz -C "$HOME/bin" ipsw
+            chmod +x "$HOME/bin/ipsw"
+            export PATH="$HOME/bin:$PATH"
             command -v python3 >/dev/null 2>&1 || brew install python
             if ! command -v rustup >/dev/null 2>&1; then
               curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path
@@ -78,7 +84,7 @@ jobs:
             ln -sf "$LLD_PREFIX/bin/lld-link" "$TOOLCHAIN_DIR/lld-link"
             WORK_ROOT=$(cd .. && pwd)
             {
-              echo "export PATH=\"$HOME/.cargo/bin:/opt/homebrew/bin:/opt/homebrew/sbin:$BISON_PREFIX/bin:\$PATH\""
+              echo "export PATH=\"$HOME/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/opt/homebrew/sbin:$BISON_PREFIX/bin:\$PATH\""
               echo "export CLANG_BIN=\"$TOOLCHAIN_DIR/\""
               echo "export NATIVE_METAL_DIR=\"$WORK_ROOT/NativeMetal\""
               echo "export UNIXNU_NATIVEMETAL_DIR=\"$WORK_ROOT/NativeMetal\""
