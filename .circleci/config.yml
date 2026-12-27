@@ -1,0 +1,140 @@
+# CircleCI port of .github/workflows/package.yml for ztk8899/UniXNU-sheng
+# (sheng dual-boot: macOS 27.3 in the 96 GiB unixnu GPT partition, 72 GiB Data,
+#  "Select system" boot menu). Mirrors the GitHub Actions job inputs:
+#   os=macos  page_size=16k  ram=8gb  gpu-backend=native  init_data=true
+version: 2.1
+
+jobs:
+  package:
+    macos:
+      xcode: "26.6"
+    resource_class: m4pro.medium
+    working_directory: ~/work/device
+    environment:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      UNIXNU_UNIQUE_CHIP_ID: "00000001"
+    steps:
+      - checkout
+
+      - run:
+          name: Init device submodules
+          command: |
+            set -euo pipefail
+            git submodule sync --recursive
+            git submodule update --init --recursive --depth 1 || git submodule update --init --recursive
+
+      - run:
+          name: Fetch pinned UniXNU / NativeMetal / uefi-sheng
+          command: |
+            set -euo pipefail
+            fetch() {
+              repo="$1"; dir="$2"; sha="$3"; sub="$4"
+              rm -rf "$dir"
+              git init -q "$dir"
+              git -C "$dir" remote add origin "https://github.com/$repo.git"
+              git -C "$dir" fetch --depth 1 origin "$sha"
+              git -C "$dir" checkout -q FETCH_HEAD
+              if [ "$sub" = "yes" ]; then
+                git -C "$dir" submodule update --init --recursive --depth 1 || git -C "$dir" submodule update --init --recursive
+              fi
+            }
+            fetch UniXNU/UniXNU ../UniXNU 4a9aab78c1f42c1819ad8e994da7743e4ad1e14a yes
+            fetch UniXNU/NativeMetal ../NativeMetal 13fdbead63070f54d7f0a95dfbbac80874fc1c81 no
+            fetch UniXNU/uefi-sheng ../uefi-sheng f8cd5789f33614fabee0901fbb512b050efbaa58 no
+
+      - run:
+          name: Apply sheng dual-boot patches
+          command: |
+            set -euo pipefail
+            git -C ../UniXNU apply "$PWD/patches/unixnu/payload-menu.patch"
+            git -C drivers/ShengUfs apply "$PWD/patches/drivers/ShengUfs-native-ufs-partition.patch"
+
+      - run:
+          name: Show Xcode
+          command: |
+            xcodebuild -version
+            xcrun --sdk iphoneos --show-sdk-version
+
+      - run:
+          name: Install build tools
+          no_output_timeout: 30m
+          command: |
+            set -euo pipefail
+            export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:$PATH"
+            brew install dtc llvm lld cmake mtools ninja bison pkgconf unifdef zstd openssl@3 glslang blacktop/tap/ipsw
+            command -v python3 >/dev/null 2>&1 || brew install python
+            if ! command -v rustup >/dev/null 2>&1; then
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path
+            fi
+            export PATH="$HOME/.cargo/bin:$PATH"
+            LLVM_PREFIX=$(brew --prefix llvm)
+            LLD_PREFIX=$(brew --prefix lld)
+            BISON_PREFIX=$(brew --prefix bison)
+            TOOLCHAIN_DIR="$(pwd)/uefi-toolchain"
+            mkdir -p "$TOOLCHAIN_DIR"
+            for name in clang llvm-lib llvm-rc llvm-nm llvm-objcopy; do
+              ln -sf "$LLVM_PREFIX/bin/$name" "$TOOLCHAIN_DIR/$name"
+            done
+            ln -sf "$LLD_PREFIX/bin/lld-link" "$TOOLCHAIN_DIR/lld-link"
+            WORK_ROOT=$(cd .. && pwd)
+            {
+              echo "export PATH=\"$HOME/.cargo/bin:/opt/homebrew/bin:/opt/homebrew/sbin:$BISON_PREFIX/bin:\$PATH\""
+              echo "export CLANG_BIN=\"$TOOLCHAIN_DIR/\""
+              echo "export NATIVE_METAL_DIR=\"$WORK_ROOT/NativeMetal\""
+              echo "export UNIXNU_NATIVEMETAL_DIR=\"$WORK_ROOT/NativeMetal\""
+            } >> "$BASH_ENV"
+            RUST_CHANNEL="stable"
+            if [ -f "../NativeMetal/rust-toolchain.toml" ]; then
+              PARSED=$(python3 - <<'PY'
+            import tomllib
+            from pathlib import Path
+            tc = tomllib.loads(Path('../NativeMetal/rust-toolchain.toml').read_text()).get('toolchain', {})
+            print(tc.get('channel', 'stable'))
+            PY
+              )
+              [ -n "$PARSED" ] && RUST_CHANNEL="$PARSED"
+            fi
+            rustup toolchain install "$RUST_CHANNEL" --profile minimal --component rust-src
+            rustup default "$RUST_CHANNEL"
+            ok=1
+            for t in clang xcodebuild make git ninja cmake dtc fdtget fdtput aea compression_tool \
+                     mformat mcopy ipsw unifdef zstd; do
+              command -v "$t" >/dev/null || { echo "missing tool: $t"; ok=0; }
+            done
+            for t in lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy; do
+              [ -x "$TOOLCHAIN_DIR/$t" ] || { echo "missing LLVM tool: $t"; ok=0; }
+            done
+            [ "$ok" = 1 ]
+
+      - run:
+          name: Package (macOS 27.3 sheng, 16k, 8gb, init-data)
+          no_output_timeout: 30m
+          command: |
+            set -euo pipefail
+            export UNIXNU_LAB_PASSWORD="${UNIXNU_LAB_PASSWORD:-password}"
+            args=(
+              --os macos
+              --page-size 16k
+              --ram 8gb
+              --gpu-backend native
+              --unixnu ../UniXNU
+              --uefi ../uefi-sheng
+              --init-data
+            )
+            scripts/package.sh "${args[@]}"
+
+      - run:
+          name: Collect artifacts
+          when: always
+          command: |
+            set -uo pipefail
+            WD=../UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos
+            mkdir -p ci-artifacts
+            for f in boot/boot-8gb.img boot/boot.img payload/payload.img kernel/kernel.macho package.manifest.json runtime/data.dbr runtime/inputs.json; do
+              cp -v "$WD/$f" ci-artifacts/ 2>/dev/null || true
+            done
+            ls -la ci-artifacts
+
+      - store_artifacts:
+          path: ci-artifacts
+          destination: ci-out
