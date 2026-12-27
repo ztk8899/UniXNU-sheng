@@ -138,3 +138,8 @@ jobs:
       - store_artifacts:
           path: ci-artifacts
           destination: ci-out
+
+workflows:
+  package:
+    jobs:
+      - package
