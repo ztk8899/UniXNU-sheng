@@ -85,7 +85,7 @@ jobs:
             } >> "$BASH_ENV"
             RUST_CHANNEL="stable"
             if [ -f "../NativeMetal/rust-toolchain.toml" ]; then
-              PARSED=$(python3 - <<'PY'
+              PARSED=$(python3 - \<<'PY'
             import tomllib
             from pathlib import Path
             tc = tomllib.loads(Path('../NativeMetal/rust-toolchain.toml').read_text()).get('toolchain', {})
