@@ -61,6 +61,9 @@ jobs:
           command: |
             set -euo pipefail
             export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:$PATH"
+            # The image ships newer ca-certificates/openssl@3 than its cached formula JSON knows about;
+            # refresh Homebrew metadata first so brew does not try to downgrade and re-link them.
+            brew update --quiet || true
             brew install dtc llvm lld cmake mtools ninja bison pkgconf unifdef zstd openssl@3 glslang
             # blacktop/tap cannot be trusted by brew here; fetch the ipsw CLI from GitHub releases instead.
             mkdir -p "$HOME/bin"
