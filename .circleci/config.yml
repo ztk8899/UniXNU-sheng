@@ -124,7 +124,7 @@ jobs:
             # would change CONFIG_XNU_OWNER_DATA_VOLUME_UUID and the kernel could not mount the existing Data.
             WD=../UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos
             mkdir -p "$WD/runtime"
-            curl -fsSL -o "$WD/runtime/data.dbr" "https://aka.doubaocdn.com/s/5mLZ2s5ovA"
+            curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o "$WD/runtime/data.dbr" "https://github.com/ztk8899/UniXNU-sheng/releases/download/data-seed-eaf0d8dd/data.dbr"
             echo "03a175c03f4e118ea14658ea3e2786a9cda5274afe06791141cb4686c04e3472  $WD/runtime/data.dbr" | shasum -a 256 -c -
 
       - run:
