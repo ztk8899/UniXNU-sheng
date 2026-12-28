@@ -116,7 +116,19 @@ jobs:
             [ "$ok" = 1 ]
 
       - run:
-          name: Package (macOS 27.3 sheng, 16k, 8gb, init-data)
+          name: Restore original installation Data seed (keep the existing Data volume UUID)
+          command: |
+            set -euo pipefail
+            # The tablet's macOS Data volume was created at the 12-27 first install from this exact seed
+            # (UUID EAF0D8DD-4F76-4FA9-8D08-5D794E31506C). A rebuild must reuse it: a newly generated seed
+            # would change CONFIG_XNU_OWNER_DATA_VOLUME_UUID and the kernel could not mount the existing Data.
+            WD=../UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos
+            mkdir -p "$WD/runtime"
+            curl -fsSL -o "$WD/runtime/data.dbr" "https://aka.doubaocdn.com/s/5mLZ2s5ovA"
+            echo "03a175c03f4e118ea14658ea3e2786a9cda5274afe06791141cb4686c04e3472  $WD/runtime/data.dbr" | shasum -a 256 -c -
+
+      - run:
+          name: Package (macOS 27.3 sheng, 16k, 8gb, preserved seed)
           no_output_timeout: 30m
           command: |
             set -euo pipefail
@@ -128,7 +140,6 @@ jobs:
               --gpu-backend native
               --unixnu ../UniXNU
               --uefi ../uefi-sheng
-              --init-data
             )
             scripts/package.sh "${args[@]}"
 
