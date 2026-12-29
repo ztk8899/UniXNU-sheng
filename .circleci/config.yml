@@ -13,6 +13,9 @@ jobs:
     environment:
       HOMEBREW_NO_AUTO_UPDATE: 1
       UNIXNU_UNIQUE_CHIP_ID: "00000001"
+      # Native Touch ID needs the stock FPC TA (fpcsheng.mbn + keymint.mbn) in the owner addon.
+      # Fail loudly if an upcoming change ever drops them again instead of silently skipping.
+      UNIXNU_REQUIRE_FINGERPRINT_TA: "1"
     steps:
       - checkout
 
@@ -114,6 +117,23 @@ jobs:
               [ -x "$TOOLCHAIN_DIR/$t" ] || { echo "missing LLVM tool: $t"; ok=0; }
             done
             [ "$ok" = 1 ]
+
+      - run:
+          name: Pre-extract firmware inputs and fingerprint TAs
+          no_output_timeout: 30m
+          command: |
+            set -euo pipefail
+            # The runtime addon (which stages the Touch ID daemon + fingerprint TAs) is built
+            # during "step build", BEFORE unixnu's firmware step. On a fresh CI machine the
+            # pinned fastboot archive has not been downloaded yet at that point, so
+            # stage-fingerprint-firmware.py used to skip fpcsheng.mbn/keymint.mbn and Touch ID
+            # enrollment failed on device. Download + extract the archive here first; the
+            # later firmware step then reuses the verified inputs ("already extracted").
+            export UNIXNU_DEVICE="$PWD"
+            python3 scripts/download-sheng-firmware.py
+            python3 scripts/extract-sheng-firmware.py --delete-archive
+            ls -la .cache/firmware/qcom/sm8550/sheng
+            # extract-sheng-firmware.py above already verified both TAs against firmware/fingerprint/manifest.json.
 
       - run:
           name: Restore original installation Data seed (keep the existing Data volume UUID)
