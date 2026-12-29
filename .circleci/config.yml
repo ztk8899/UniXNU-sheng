@@ -41,8 +41,8 @@ jobs:
                 git -C "$dir" submodule update --init --recursive --depth 1 || git -C "$dir" submodule update --init --recursive
               fi
             }
-            fetch UniXNU/UniXNU ../UniXNU 45d3308c932cc32ee3b604900ed4e347a4ba59d1 yes
-            fetch UniXNU/NativeMetal ../NativeMetal 19d7e705ad716b3659908a7bc2eb7536de0b65e0 no
+            fetch UniXNU/UniXNU ../UniXNU 8d507acef18c003e276199af3a72edecf27fa881 yes
+            fetch UniXNU/NativeMetal ../NativeMetal 46e522aa14d1ee44737b507b442fb0204e431352 no
             fetch UniXNU/uefi-sheng ../uefi-sheng f8cd5789f33614fabee0901fbb512b050efbaa58 no
 
       - run:
